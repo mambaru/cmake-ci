@@ -6,7 +6,7 @@ irsync=`basename "$0"`
 if (( "$#" < 2 )); then
   echo "Usage:"
   echo -e "\t$irsync src dst [orig [tmp] ]"
-  exit 0
+  exit 1
 fi
 
 function interactive_merge () {
@@ -104,7 +104,7 @@ function update_or_merge () {
       "${case4}" )
           return 1
           break;;
-      * ) echo "Не тупи! 1,2 или 3"
+      * ) echo "Ошибка! 1,2 или 3"
     esac
   done
 }
@@ -163,8 +163,7 @@ do
         echo "Форсированная замена ${PWD}/dst/$line" 
         cp "src/$line" "dst/$line"
       else
-        echo "Требуется 'ручное' обновление" 
-        exit 1
+        echo "Файл $line оставлен без изменений (локальная копия сохранена)" >> report.txt
       fi
     else
       see_and_merge "src/$line" "dst/$line" "orig/$line" || discard=1
@@ -179,8 +178,7 @@ do
         echo "Форсированная замена ${PWD}/dst/$line" 
         cp "src/$line" "dst/$line"
       else
-        echo "Требуется 'ручное' обновление" 
-        exit 1
+        echo "Файл $line оставлен без изменений (локальная копия сохранена)" >> report.txt
       fi
     else
       update_or_merge "src/$line" "dst/$line" "orig/$line" || discard=1
@@ -200,5 +198,7 @@ if [ $discard -eq 0 ]; then
   echo "Обновления успешно применены."
 else
   echo "Прервано."
+  rm -rf "$wrk"
+  exit 1
 fi
 rm -rf "$wrk"

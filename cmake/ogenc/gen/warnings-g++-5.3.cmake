@@ -1,4 +1,3 @@
-ogenc_warning(-Wc++14-compat "Warn about C++ constructs whose meaning differs between ISO C++ 2011 and ISO C++ 2014." ON)
 ogenc_warning(-Winvalid-pch "Warn about PCH files that are found but not used." ON)
 ogenc_warning(-Wmissing-include-dirs "Warn about user-specified include directories that do not exist." ON)
 ogenc_warning(-Wmultichar "Warn about use of multi-character character constants." ON)

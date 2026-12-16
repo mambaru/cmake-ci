@@ -36,7 +36,7 @@ function check() {
       exit 1
   elif [ $REMOTE = $BASE ]; then
       echo "Need to push"
-  else
+  elif [[ "$FORCESYNC" != "1" ]]; then
       echo "Diverged! Ветки разошлись!"
       exit 1
   fi

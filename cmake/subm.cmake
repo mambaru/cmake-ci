@@ -28,6 +28,8 @@ FUNCTION(wci_add_subdirectory)
     message(STATUS "${arg_PATH}: PARANOID_WARNINGS OFF")
     set(PARANOID_WARNINGS OFF)
     set(OGENC_WARNINGS OFF)
+    set(OGENC_WERROR OFF)
+    set(EXTRA_WARNINGS OFF)
   endif()
 
   if (NOT APOCALYPTIC_BUILD AND NOT arg_TESTING)
@@ -166,7 +168,7 @@ FUNCTION(wci_add_submodule)
 
   set(libdir "external/${arg_NAME}")
 
-  if ( NOT ${arg_BRANCH} STREQUAL "")
+  if ( NOT "${arg_BRANCH}" STREQUAL "")
     set(opt -b ${arg_BRANCH})
   endif()
   
@@ -199,19 +201,31 @@ FUNCTION(wci_add_submodule)
   
 ENDFUNCTION(wci_add_submodule)
 
-FUNCTION(wci_submodule_check_arguments name branch supermodule external internal private)
+FUNCTION(wci_submodule_check_arguments name supermodule direct recursive unparsed)
 
   if ( "${name}" STREQUAL "" )
     message(FATAL_ERROR "wci_submodule NAME '${name}' argument is required")
   endif()
 
+  foreach ( tok IN LISTS unparsed )
+    if ( "${tok}" STREQUAL "INTERNAL" )
+      message(FATAL_ERROR "wci_submodule NAME '${name}': INTERNAL больше не поддерживается, используйте SUPERMODULE RECURSIVE")
+    elseif ( "${tok}" STREQUAL "EXTERNAL" )
+      message(FATAL_ERROR "wci_submodule NAME '${name}': EXTERNAL больше не поддерживается, используйте SUPERMODULE DIRECT")
+    elseif ( "${tok}" STREQUAL "PRIVATE" )
+      message(FATAL_ERROR "wci_submodule NAME '${name}': PRIVATE больше не поддерживается, уберите флаг")
+    endif()
+  endforeach()
+
   if ( ${supermodule} )
-    if ( ${external} AND ( ${internal} OR ${private}) )
-      message(FATAL_ERROR "wci_submodule NAME '${name}' SUPERMODULE EXTERNAL: invalid combination ")
-    elseif ( ${internal} AND ( ${external} OR ${private}))
-      message(FATAL_ERROR "wci_submodule NAME '${name}' SUPERMODULE INTERNAL: invalid combination ")
-    elseif ( ${private} AND ( ${external} OR ${internal}))
-      message(FATAL_ERROR "wci_submodule NAME '${name}' SUPERMODULE PRIVATE: invalid combination ")
+    if ( NOT ${direct} AND NOT ${recursive} )
+      message(FATAL_ERROR "wci_submodule NAME '${name}' SUPERMODULE requires DIRECT or RECURSIVE")
+    elseif ( ${direct} AND ${recursive} )
+      message(FATAL_ERROR "wci_submodule NAME '${name}' SUPERMODULE DIRECT RECURSIVE: invalid combination")
+    endif()
+  else()
+    if ( ${direct} OR ${recursive} )
+      message(FATAL_ERROR "wci_submodule NAME '${name}': DIRECT/RECURSIVE требуют SUPERMODULE")
     endif()
   endif()
 
@@ -220,50 +234,60 @@ ENDFUNCTION(wci_submodule_check_arguments)
 
 FUNCTION(wci_submodule)
 
-  cmake_parse_arguments(arg "SUPERMODULE;EXTERNAL;INTERNAL;PRIVATE;WARNINGS;TESTING;SAMPLES;COVERAGE" "NAME;BRANCH" "" ${ARGN} )
-  
-  wci_submodule_check_arguments("${arg_NAME}" "${arg_BRANCH}" 
-                                "${arg_SUPERMODULE}" "${arg_EXTERNAL}" 
-                                "${arg_INTERNAL}" "${arg_PRIVATE}")
+  cmake_parse_arguments(arg "SUPERMODULE;DIRECT;RECURSIVE;WARNINGS;TESTING;SAMPLES;COVERAGE"
+                            "NAME;BRANCH" "" ${ARGN} )
 
-  if ( arg_SUPERMODULE AND NOT arg_INTERNAL AND NOT arg_PRIVATE )
-    set(arg_EXTERNAL TRUE)
-  endif()
+  wci_submodule_check_arguments("${arg_NAME}"
+                                "${arg_SUPERMODULE}" "${arg_DIRECT}" "${arg_RECURSIVE}"
+                                "${arg_UNPARSED_ARGUMENTS}")
 
+  # Определяем режим подключаемого модуля (OFF/DIRECT/RECURSIVE)
+  set(child_mode OFF)
   if ( "${PROJECT_SOURCE_DIR}" STREQUAL "${WCI_DIR}" )
-    unset(WCI_SUPERMODULE)
-    # Это корневой проект AND NOT arg_EXTERNAL  
+    # Корень: вызов всегда исполняется, режим ребёнка — по флагам
     if ( arg_SUPERMODULE )
-      set(WCI_SUPERMODULE TRUE)
+      if ( arg_RECURSIVE )
+        set(child_mode RECURSIVE)
+      else()
+        set(child_mode DIRECT)
+      endif()
     endif()
   else()
-    # Текущий проект - это супермодуль
-    if ( WCI_SUPERMODULE )
-      unset( WCI_SUPERMODULE )
-      if ( arg_SUPERMODULE )
-        if ( arg_INTERNAL )
-          set(WCI_SUPERMODULE TRUE )
-        elseif ( arg_PRIVATE)
-          set(WCI_SUPERMODULE TRUE )
-        else()
-          # its arg_EXTERNAL
-        endif()
-      endif( arg_SUPERMODULE )
-    else()
+    if ( NOT WCI_SUPERMODULE_MODE OR "${WCI_SUPERMODULE_MODE}" STREQUAL "OFF" )
       return() # В простом субмодуле субмодули не подключаем
+    elseif ( "${WCI_SUPERMODULE_MODE}" STREQUAL "DIRECT" )
+      # Мои wci_submodule работают, но цепочка на следующий уровень не передаётся
+      set(child_mode OFF)
+    else() # RECURSIVE
+      if ( arg_SUPERMODULE )
+        if ( arg_RECURSIVE )
+          set(child_mode RECURSIVE)
+        else()
+          set(child_mode DIRECT)
+        endif()
+      endif()
     endif()
   endif()
+  set(WCI_SUPERMODULE_MODE ${child_mode})
 
   wci_split_name(IN_STR ${arg_NAME} OUT_NAME name_lib)
-  
-  execute_process(
-    COMMAND bash "-c" "ls -1 external/${name_lib} | wc -l"
-    OUTPUT_VARIABLE EXIST_LIB_FILES
-    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
-    ERROR_QUIET
-  )
 
-  if( ${EXIST_LIB_FILES} EQUAL 0)
+  find_package("${name_lib}" QUIET NO_SYSTEM_ENVIRONMENT_PATH)
+
+  if ( ${name_lib}_VERSION )
+    message(STATUS "Found ${name_lib}: ${${name_lib}_VERSION}")
+    return()
+  endif()
+
+  if (TARGET "${name_lib}")
+    message(STATUS "Target ${name_lib} already exists, skip")
+    return()
+  endif()
+  
+  file(GLOB EXIST_LIB_FILES "${PROJECT_SOURCE_DIR}/external/${name_lib}/*")
+  list(LENGTH EXIST_LIB_FILES EXIST_LIB_COUNT)
+
+  if( EXIST_LIB_COUNT EQUAL 0)
   
     message("Init submodule: external/${name_lib} ")
 
@@ -314,37 +338,30 @@ ENDFUNCTION(wci_submodule)
 
 FUNCTION(wci_third_party)
 
-  cmake_parse_arguments(arg "" "NAME;BRANCH;PARAMS" "" ${ARGN} )
+  cmake_parse_arguments(arg "SUPERMODULE" "NAME;BRANCH;PARAMS" "" ${ARGN} )
 
   wci_split_name(IN_STR ${arg_NAME} OUT_NAME name_lib)
 
-  if ( EXISTS ${CMAKE_BINARY_DIR}/third_party AND EXISTS ${CMAKE_BINARY_DIR}/third_party_src )
-    execute_process(
-      COMMAND bash "-c" "ls -1 ${name_lib} | wc -l"
-      OUTPUT_VARIABLE EXIST_LIB_FILES
-      WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/third_party
-      ERROR_QUIET
-    )
-  else()
-    execute_process(
-      COMMAND bash "-c" "mkdir third_party; mkdir third_party_src"
-      RESULT_VARIABLE EXIST_LIB_FILES
-      WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
-      ERROR_QUIET
-    )
-
+  if ( NOT WCI_FETCH_LIBS )
+    message(STATUS "Skip third_party ${name_lib} (WCI_FETCH_LIBS=OFF)")
+    return()
   endif()
 
-  if( "${EXIST_LIB_FILES}" EQUAL "0")
+  if ( EXISTS ${CMAKE_BINARY_DIR}/third_party AND EXISTS ${CMAKE_BINARY_DIR}/third_party_src )
+    file(GLOB EXIST_LIB_FILES "${CMAKE_BINARY_DIR}/third_party/${name_lib}*")
+    list(LENGTH EXIST_LIB_FILES EXIST_LIB_COUNT)
+  else()
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/third_party")
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/third_party_src")
+    set(EXIST_LIB_COUNT 0)
+  endif()
 
-    execute_process(
-      COMMAND bash "-c" "ls -1 ${name_lib} | wc -l"
-      OUTPUT_VARIABLE EXIST_SRC_FILES
-      WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/third_party_src
-      ERROR_QUIET
-    )
+  if( EXIST_LIB_COUNT EQUAL 0)
 
-    if( ${EXIST_SRC_FILES} EQUAL 0)
+    file(GLOB EXIST_SRC_FILES "${CMAKE_BINARY_DIR}/third_party_src/${name_lib}*")
+    list(LENGTH EXIST_SRC_FILES EXIST_SRC_COUNT)
+
+    if( EXIST_SRC_COUNT EQUAL 0)
 
       foreach(REPO ${REPO_LIST})
 
@@ -380,23 +397,43 @@ FUNCTION(wci_third_party)
       endif()
     endif()
 
+    if ( arg_SUPERMODULE )
+      execute_process(
+        COMMAND bash "-c" "git submodule update --init"
+        WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/third_party_src/${name_lib}
+      )
+    endif()
+
     execute_process(
-      COMMAND bash "-c" "cmake -B ./build ${arg_PARAMS} -DCMAKE_INSTALL_PREFIX=${CMAKE_BINARY_DIR}/third_party/"
+      COMMAND bash "-c" "cmake -B ./build ${arg_PARAMS}  -DBUILD_SHARED_LIBS=${BUILD_SHARED_LIBS} \
+          -DCMAKE_INSTALL_PREFIX=${CMAKE_BINARY_DIR}/third_party/ -DFAIL_ON_WARNINGS=OFF"
       RESULT_VARIABLE BUILD_ERROR
       WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/third_party_src/${name_lib}
     )
 
+    if (BUILD_ERROR)
+      message(FATAL_ERROR "Failed to configure ${name_lib}")
+    endif()
+
     execute_process(
-      COMMAND bash "-c" "cmake --build ./build -- -j 4"
+      COMMAND cmake --build ./build --verbose --parallel
       RESULT_VARIABLE BUILD_ERROR
       WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/third_party_src/${name_lib}
    )
+
+    if (BUILD_ERROR)
+      message(FATAL_ERROR "Failed to build ${name_lib}")
+    endif()
 
     execute_process(
       COMMAND bash "-c" "cmake --install ./build"
       RESULT_VARIABLE BUILD_ERROR
       WORKING_DIRECTORY ${CMAKE_BINARY_DIR}/third_party_src/${name_lib}
    )
+
+    if (BUILD_ERROR)
+      message(FATAL_ERROR "Failed to install ${name_lib}")
+    endif()
 
   endif()
 
