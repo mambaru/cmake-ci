@@ -1,35 +1,49 @@
-name: C++ CI
+name: C++ CI (mambaru)
 
 on:
   push:
     branches:
       - mambaru
 
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.ACCESS_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Install packages
-        run: |
-          export GITHUB_REPOSITORY=${GITHUB_REPOSITORY}
-          bash setup.sh
+        run: bash setup.sh
         working-directory: ./.github/workflows
 
-      - name: Coverage report and push to master branches
+      - name: Coverage report and commit submodules
         run: |
-          echo "Субмодули подключаються при первой сборке (фиксируем их)"
-          git config --global user.email "migashko@gmail.com"
-          git config --global user.name "Vladimir Migashko"
+          echo "Субмодули подключаются при первой сборке (фиксируем их)"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git config user.name "github-actions[bot]"
           git config pull.rebase true
           git pull origin master
           make coverage-report
-          git add .
-          git commit -am "[subm] build submodule autocommit" || true
-          pushd build
-             export CODECOV_TOKEN=${{ secrets.CODECOV_TOKEN }}
-             bash <(curl -s https://codecov.io/bash) || echo "Coverage FAIL!"
-          popd
-          git push https://${{ secrets.ACCESS_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git HEAD:master
-          git push https://${{ secrets.ACCESS_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git :mambaru || echo "Delete mambaru FAIL"
+          git add -u
+          git commit -m "[subm] build submodule autocommit" || true
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          directory: ./build
+          fail_ci_if_error: false
+
+      - name: Push to master and delete mambaru
+        run: |
+          git push origin HEAD:master
+          git push origin :mambaru || echo "Delete mambaru FAIL"
