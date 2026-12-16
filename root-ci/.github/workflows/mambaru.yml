@@ -19,7 +19,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.ACCESS_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Install packages
         run: bash setup.sh
@@ -44,6 +43,13 @@ jobs:
           fail_ci_if_error: false
 
       - name: Push to master and delete mambaru
+        env:
+          PUSH_TOKEN: ${{ secrets.ACCESS_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
+          # Токен передаётся через заголовок, а не в URL.
+          # ACCESS_TOKEN нужен, чтобы push в master запустил master.yml.
+          AUTH=$(printf 'x-access-token:%s' "$PUSH_TOKEN" | base64 -w0)
+          git config --local --unset-all "http.https://github.com/.extraheader" || true
+          git config --local "http.https://github.com/.extraheader" "AUTHORIZATION: basic $AUTH"
           git push origin HEAD:master
           git push origin :mambaru || echo "Delete mambaru FAIL"
