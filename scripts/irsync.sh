@@ -114,6 +114,18 @@ dst=$2
 orig="${3:-$dst}/.orig"
 wrk="${4:-$dst}/.wrk"
 
+# Пути-префиксы, в которых авто-upgrade никогда не перетирает существующие файлы
+# (только добавляет новые). Можно расширить через env, пробел-разделённый список.
+WCI_PROTECT_PATHS="${WCI_PROTECT_PATHS:-config/}"
+
+function is_protected () {
+  local p
+  for p in $WCI_PROTECT_PATHS; do
+    [[ "$1" == "$p"* ]] && return 0
+  done
+  return 1
+}
+
 rm -rf "$wrk/"
 
 wrksrc="$wrk/src"
@@ -148,6 +160,12 @@ for line in "${lines[@]}"
 do
   mkdir -p $(dirname dst/$line)
   mkdir -p $(dirname orig/$line)
+
+  if [[ "$AUTOSYNC" == "1" ]] && [ -e "dst/$line" ] && is_protected "$line"; then
+    echo "Файл $line защищён от автообновления (WCI_PROTECT_PATHS)" >> report.txt
+    cp "src/$line" "orig/$line"
+    continue
+  fi
 
   if [ ! -e "dst/$line" ]; then
     echo "Прилетел новый файл $line " >> report.txt
