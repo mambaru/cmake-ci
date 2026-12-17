@@ -124,7 +124,11 @@ if ( CODE_COVERAGE )
     list(APPEND ${WCI_OPTIONS_OWNER}_wci_options -fprofile-arcs -ftest-coverage)
     # Multithreaded tests update gcov counters concurrently; non-atomic updates
     # produce inconsistent (even negative) counts, which lcov 2.x rejects.
-    list(APPEND ${WCI_OPTIONS_OWNER}_wci_options $<$<CXX_COMPILER_ID:GNU,Clang>:-fprofile-update=atomic>)
+    # Plain if() instead of $<CXX_COMPILER_ID:...>: the generator expression is not
+    # allowed in add_custom_target() (used by build_info via COMPILE_OPTIONS).
+    if ( "${CMAKE_CXX_COMPILER_ID}" STREQUAL "GNU" OR "${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang" )
+      list(APPEND ${WCI_OPTIONS_OWNER}_wci_options -fprofile-update=atomic)
+    endif()
     list(APPEND ${WCI_OPTIONS_OWNER}_wci_libraries -lgcov --coverage)
   endif()
 endif()
