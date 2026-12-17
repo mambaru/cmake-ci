@@ -41,11 +41,14 @@ cov_info=$build_dir/$project_name-coverage.info
 rm -f $cov_info
 
 echo "We collect data for the report..."
-lcov --quiet --capture --directory "$build_dir" --base-directory $prjdir --no-external --output-file $cov_info \
-  || lcov --ignore-errors mismatch,mismatch --quiet --capture --directory "$build_dir" --base-directory $prjdir --no-external --output-file $cov_info  \
+lcov --ignore-errors mismatch,mismatch --quiet --capture --directory "$build_dir" --base-directory "$prjdir" --no-external --output-file "$cov_info" \
+  || lcov --quiet --capture --directory "$build_dir" --base-directory "$prjdir" --no-external --output-file "$cov_info" \
   || exit 1
 echo "Delete data for submodules..."
-lcov --quiet --remove $cov_info '*/external/*' --output-file $cov_info || exit 2
+# lcov 2 считает ошибкой шаблон, который ничего не исключил: --no-external уже убрал external.
+lcov --quiet --ignore-errors unused,unused --remove "$cov_info" '*/external/*' --output-file "$cov_info" \
+  || lcov --quiet --remove "$cov_info" '*/external/*' --output-file "$cov_info" \
+  || exit 2
 
 if [ "$cov_report" != "no-report" ]; then
   lcov --summary $cov_info
