@@ -122,6 +122,9 @@ if ( CODE_COVERAGE )
   set(CMAKE_BUILD_TYPE "Debug")
   if (NOT MSVC)
     list(APPEND ${WCI_OPTIONS_OWNER}_wci_options -fprofile-arcs -ftest-coverage)
+    # Multithreaded tests update gcov counters concurrently; non-atomic updates
+    # produce inconsistent (even negative) counts, which lcov 2.x rejects.
+    list(APPEND ${WCI_OPTIONS_OWNER}_wci_options $<$<CXX_COMPILER_ID:GNU,Clang>:-fprofile-update=atomic>)
     list(APPEND ${WCI_OPTIONS_OWNER}_wci_libraries -lgcov --coverage)
   endif()
 endif()
@@ -137,7 +140,8 @@ if ( CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR )
 endif()
 
 if (NOT MSVC)
-  list(APPEND ${WCI_OPTIONS_OWNER}_wci_options -ftemplate-depth=1024 -ftemplate-backtrace-limit=0)
+  list(APPEND ${WCI_OPTIONS_OWNER}_wci_options -pthread -ftemplate-depth=1024 -ftemplate-backtrace-limit=0)
+  list(APPEND ${WCI_OPTIONS_OWNER}_wci_libraries -pthread)
   # Valgrind cannot decode some -march=native instructions (AVX-512 / EVEX).
   # When the root project runs memcheck, skip it for all targets: test binaries
   # are statically linked to libraries compiled in this same tree.

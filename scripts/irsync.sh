@@ -182,6 +182,8 @@ do
         cp "src/$line" "dst/$line"
       else
         echo "Файл $line оставлен без изменений (локальная копия сохранена)" >> report.txt
+        # orig не трогаем: иначе следующий интерактивный upgrade не увидит обновление
+        continue
       fi
     else
       see_and_merge "src/$line" "dst/$line" "orig/$line" || discard=1
@@ -197,6 +199,8 @@ do
         cp "src/$line" "dst/$line"
       else
         echo "Файл $line оставлен без изменений (локальная копия сохранена)" >> report.txt
+        # orig не трогаем: иначе следующий интерактивный upgrade не увидит обновление
+        continue
       fi
     else
       update_or_merge "src/$line" "dst/$line" "orig/$line" || discard=1

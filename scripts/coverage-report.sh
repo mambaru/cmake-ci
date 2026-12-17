@@ -40,15 +40,20 @@ cov_info=$build_dir/$project_name-coverage.info
 
 rm -f $cov_info
 
+# "inconsistent": gcc 14 emits different end lines for the same constructor/lambda
+# across translation units, lcov 2.x treats it as an error. Data is still valid.
+# Ключи "inconsistent" и "mismatch" известны только lcov 2.x, lcov 1.x на них падает,
+# поэтому передаем их только для 2.x.
+lcov_major="$(lcov --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -n 1)"
+lcov_ignore=()
+if [ "${lcov_major:-0}" -ge 2 ]; then
+  lcov_ignore=(--ignore-errors inconsistent,mismatch)
+fi
+
 echo "We collect data for the report..."
-lcov --ignore-errors mismatch,mismatch --quiet --capture --directory "$build_dir" --base-directory "$prjdir" --no-external --output-file "$cov_info" \
-  || lcov --quiet --capture --directory "$build_dir" --base-directory "$prjdir" --no-external --output-file "$cov_info" \
-  || exit 1
+lcov "${lcov_ignore[@]}" --quiet --capture --directory "$build_dir" --base-directory $prjdir --no-external --output-file $cov_info || exit 1
 echo "Delete data for submodules..."
-# lcov 2 считает ошибкой шаблон, который ничего не исключил: --no-external уже убрал external.
-lcov --quiet --ignore-errors unused,unused --remove "$cov_info" '*/external/*' --output-file "$cov_info" \
-  || lcov --quiet --remove "$cov_info" '*/external/*' --output-file "$cov_info" \
-  || exit 2
+lcov "${lcov_ignore[@]}" --quiet --remove $cov_info '*/external/*' --output-file $cov_info || exit 2
 
 if [ "$cov_report" != "no-report" ]; then
   lcov --summary $cov_info
