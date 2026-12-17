@@ -47,7 +47,7 @@ rm -f $cov_info
 lcov_major="$(lcov --version 2>/dev/null | sed -n 's/.*version \([0-9][0-9]*\).*/\1/p' | head -n 1)"
 lcov_ignore=()
 if [ "${lcov_major:-0}" -ge 2 ]; then
-  lcov_ignore=(--ignore-errors inconsistent,mismatch)
+  lcov_ignore=(--ignore-errors inconsistent,inconsistent,mismatch,mismatch)
 fi
 
 echo "We collect data for the report..."
